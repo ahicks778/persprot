@@ -4,7 +4,7 @@
 
 Perspective rotation is an apparent radial velocity gradient across a stellar system that arises purely from the object's systemic proper motion and finite angular extent on the sky. This package provides tools to assess the magnitude of this effect and correct measured line-of-sight velocities ($v_{\mathrm{los}}$) for individual stars, directly implementing the framework presented in **Hicks & Geha (2026)**.
 
-The package seamlessly integrates with the [Local Volume Database (LVDB)](https://github.com/apace7/local_volume_database) to automatically fetch systemic proper motions (including proper motion covariances), distances, and centers. All calculations utilize `astropy` native unit equivalencies to ensure strict numerical precision.
+The package seamlessly integrates with the [Local Volume Database (LVDB)](https://github.com/apace7/local_volume_database) to automatically fetch systemic proper motions (including proper motion covariances), distances, and centers. By default, `persprot` queries the latest tagged LVDB release dynamically, or you can pin a specific release tag (e.g., `lvdb_version='v1.1.1'`) for reproducibility. All calculations utilize `astropy` native unit equivalencies to ensure strict numerical precision.
 
 ---
 
@@ -37,7 +37,7 @@ Applies perspective rotation corrections directly to measured line-of-sight velo
 ```python
 pcorr(RA, DEC, v_los, e_v_los=None, RA0=None, DEC0=None, system_name=None,
       pmra=None, pmdec=None, D=None, e_pmra=None, e_pmdec=None, e_D=None, 
-      pmra_pmdec_corr=None, return_cov=False, verbose=True)
+      pmra_pmdec_corr=None, lvdb_version=None, return_cov=False, verbose=True)
 ```
 
 #### Parameters
@@ -49,6 +49,7 @@ pcorr(RA, DEC, v_los, e_v_los=None, RA0=None, DEC0=None, system_name=None,
 - **`pmra`**, **`pmdec`**, **`D`** (*astropy.units.Quantity, optional*): Systemic proper motions and distance.
 - **`e_pmra`**, **`e_pmdec`**, **`e_D`** (*Quantity, float, or list, optional*): Uncertainties associated with proper motions and distance (supports symmetric or asymmetric `[lower, upper]` inputs).
 - **`pmra_pmdec_corr`** (*float, optional*): Dimensionless correlation coefficient $\rho_{\mu_{\alpha *},\mu_\delta} \in [-1, 1]$ between `pmra` and `pmdec` used in uncertainty propagation. Automatically fetched from the LVDB if `system_name` is provided and omitted here; defaults to `0.0` otherwise.
+- **`lvdb_version`** (*str, optional*): Specific LVDB GitHub release tag to query (e.g., `'v1.1.1'` or `'1.1.1'`). Defaults to `None`, which dynamically resolves and caches the latest release.
 - **`return_cov`** (*bool, optional*): If `True`, returns the full $N \times N$ covariance matrix of the corrected velocities ($\mathrm{diag}(e_{v_{\mathrm{los}}}^2) + \boldsymbol{\Sigma}_{\Delta_p}$) in `km^2/s^2` instead of 1D per-star errors, capturing the star-to-star correlation induced by shared systemic parameters. Defaults to `False`.
 - **`verbose`** (*bool, optional*): If `True`, prints confirmation output. Defaults to `True`.
 
@@ -67,7 +68,7 @@ Computes the perspective rotation velocity bias ($\Delta p$) and associated unce
 ```python
 pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmdec=None, D=None, 
              e_pmra=None, e_pmdec=None, e_D=None, pmra_pmdec_corr=None, 
-             return_cov=False, verbose=True)
+             lvdb_version=None, return_cov=False, verbose=True)
 ```
 
 #### Parameters
@@ -78,6 +79,7 @@ pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmdec=No
 - **`D`** (*astropy.units.Quantity, optional*): Distance (e.g., `u.kpc`).
 - **`e_pmra`**, **`e_pmdec`**, **`e_D`** (*Quantity, float, or list, optional*): Uncertainties associated with proper motions and distance (supports symmetric or asymmetric `[lower, upper]` inputs).
 - **`pmra_pmdec_corr`** (*float, optional*): Dimensionless correlation coefficient $\rho_{\mu_{\alpha *},\mu_\delta} \in [-1, 1]$ between `pmra` and `pmdec` used in uncertainty propagation. Automatically fetched from the LVDB if `system_name` is provided and omitted here; defaults to `0.0` otherwise.
+- **`lvdb_version`** (*str, optional*): Specific LVDB GitHub release tag to query (e.g., `'v1.1.1'` or `'1.1.1'`). Defaults to `None`, which dynamically resolves and caches the latest release.
 - **`return_cov`** (*bool, optional*): If `True`, returns the full $N \times N$ star-to-star covariance matrix $\boldsymbol{\Sigma}_{\Delta_p}$ in `km^2/s^2` induced by the shared systemic parameters instead of the 1D diagonal uncertainties. Defaults to `False`.
 - **`verbose`** (*bool, optional*): If `True`, prints calculation details to the console. Defaults to `True`.
 
@@ -96,7 +98,7 @@ Calculates the physical perspective gradient magnitude and Position Angle (PA) a
 ```python
 pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None, 
       e_pmra=None, e_pmdec=None, e_rh=None, e_D=None, 
-      pmra_pmdec_corr=None, scale_unit='rh', verbose=True)
+      pmra_pmdec_corr=None, scale_unit='rh', lvdb_version=None, verbose=True)
 ```
 
 #### Parameters
@@ -107,6 +109,7 @@ pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
 - **`e_pmra`**, **`e_pmdec`**, **`e_rh`**, **`e_D`** (*Quantity, float, or list, optional*): Uncertainties associated with proper motions, half-light radius, and distance (supports symmetric or asymmetric `[lower, upper]` inputs).
 - **`pmra_pmdec_corr`** (*float, optional*): Dimensionless correlation coefficient $\rho_{\mu_{\alpha *},\mu_\delta} \in [-1, 1]$ between `pmra` and `pmdec` used in uncertainty propagation for both the gradient magnitude and position angle. Automatically fetched from the LVDB if `system_name` is provided and omitted here; defaults to `0.0` otherwise.
 - **`scale_unit`** (*str or astropy.units.Quantity, optional*): Spatial scale over which to calculate the gradient. Defaults to `'rh'`.
+- **`lvdb_version`** (*str, optional*): Specific LVDB GitHub release tag to query (e.g., `'v1.1.1'` or `'1.1.1'`). Defaults to `None`, which dynamically resolves and caches the latest release.
 - **`verbose`** (*bool, optional*): If `True`, prints calculated values to the console. Defaults to `True`.
 
 #### Returns

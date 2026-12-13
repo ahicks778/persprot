@@ -1,26 +1,37 @@
 import numpy as np
 import astropy.units as u
 import astropy.table as table
-from astropy.utils.data import download_file 
+from astropy.utils.data import download_file
 
-_LVDB_CACHE = None
+_LVDB_CACHE = {}
 
-def _get_lvdb():
-    """Downloads and caches the unified Local Volume Database table dynamically."""
-    global _LVDB_CACHE
-    if _LVDB_CACHE is None:
-        print("Connecting to Local Volume Database (LVDB) public repository...")
+def _get_lvdb(version=None):
+    """Downloads and caches the unified Local Volume Database table for a given release tag."""
+    if version is None:
         try:
             version_url = 'https://raw.githubusercontent.com/apace7/local_volume_database/main/code/release_version.txt'
-            version_num = table.Table.read(version_url, format='ascii.fast_no_header')['col1'][0]
+            version_num = str(table.Table.read(version_url, format='ascii.fast_no_header')['col1'][0]).strip()
+        except Exception as e:
+            raise RuntimeError(f"Could not determine latest Local Volume Database version: {e}")
+    else:
+        version_num = str(version).strip()
+        if not version_num.startswith('v'):
+            version_num = f"v{version_num}"
+
+    if version_num not in _LVDB_CACHE:
+        print(f"Connecting to Local Volume Database (LVDB) release {version_num}...")
+        try:
             csv_url = f'https://github.com/apace7/local_volume_database/releases/download/{version_num}/comb_all.csv'
             local_path = download_file(csv_url, cache=True)
-            
-            _LVDB_CACHE = table.Table.read(local_path, format='csv')
-            _LVDB_CACHE['key_lower'] = [str(x).strip().lower() for x in _LVDB_CACHE['key']]
+
+            lvdb_table = table.Table.read(local_path, format='csv')
+            lvdb_table['key_lower'] = [str(x).strip().lower() for x in lvdb_table['key']]
+            _LVDB_CACHE[version_num] = lvdb_table
         except Exception as e:
-            raise RuntimeError(f"Could not load the Local Volume Database: {e}")
-    return _LVDB_CACHE
+            raise RuntimeError(f"Could not load Local Volume Database release '{version_num}': {e}")
+
+    return _LVDB_CACHE[version_num]
+
 
 def _is_missing_db_val(val):
     """Checks for None, masked Astropy Table entries, or NaNs."""
@@ -31,6 +42,7 @@ def _is_missing_db_val(val):
     except (TypeError, ValueError):
         return True
 
+
 def _parse_err(err, default_unit):
     if err is None:
         return (0.0 * default_unit, 0.0 * default_unit, False)
@@ -40,19 +52,22 @@ def _parse_err(err, default_unit):
         if len(err) == 2:
             return (np.abs(err[0]).to(default_unit), np.abs(err[1]).to(default_unit), True)
     except TypeError:
-        pass 
+        pass
     return (np.abs(err).to(default_unit), np.abs(err).to(default_unit), False)
+
 
 def _safe_db_err(em, ep, unit):
     if _is_missing_db_val(em) or _is_missing_db_val(ep):
         return None
     return [float(em) * unit, float(ep) * unit]
 
+
 def _get_db_corr(row):
     """Safely extracts pmra_pmdec_corr from an LVDB row, defaulting to 0.0 if missing."""
     if 'pmra_pmdec_corr' in row.colnames and not _is_missing_db_val(row['pmra_pmdec_corr']):
         return float(row['pmra_pmdec_corr'])
     return 0.0
+
 
 def _validate_corr(corr):
     if corr is None:
@@ -64,6 +79,7 @@ def _validate_corr(corr):
         raise ValueError("'pmra_pmdec_corr' must lie within [-1, 1].")
     return corr_arr if corr_arr.ndim > 0 else float(corr_arr)
 
+
 def _ensure_quantity(val, expected_physical_types, name):
     if not isinstance(val, u.Quantity):
         raise TypeError(f"'{name}' must be an astropy Quantity (e.g., {val} * u.mas/u.yr).")
@@ -72,11 +88,11 @@ def _ensure_quantity(val, expected_physical_types, name):
     return val
 
 
-def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None, 
-          e_pmra=None, e_pmdec=None, e_rh=None, e_D=None, 
-          pmra_pmdec_corr=None, scale_unit='rh', verbose=True):
+def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
+          e_pmra=None, e_pmdec=None, e_rh=None, e_D=None,
+          pmra_pmdec_corr=None, scale_unit='rh', lvdb_version=None, verbose=True):
     """Calculates physical perspective gradient magnitude and Position Angle."""
-    
+
     if system_name is None:
         if any(param is None for param in (pmra, pmdec, rh, D)):
             raise ValueError(
@@ -88,20 +104,20 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
         system_name_label = system_name
 
     sources = {"pmra": "User Input", "pmdec": "User Input", "rh": "User Input", "D": "User Input"}
-    
+
     ## Database Lookup
     if system_name is not None and any(param is None for param in (pmra, pmdec, rh, D, pmra_pmdec_corr)):
-        lvdb = _get_lvdb()
+        lvdb = _get_lvdb(version=lvdb_version)
         match_idx = np.where(lvdb['key_lower'] == system_name.strip().lower())[0]
         if len(match_idx) == 0:
             raise ValueError(f"System '{system_name}' not found in the Local Volume Database.")
         row = lvdb[match_idx[0]]
-        
+
         if pmra is None:
             pmra = float(row['pmra']) * u.mas / u.yr
             e_pmra = _safe_db_err(row['pmra_em'], row['pmra_ep'], u.mas/u.yr)
             sources["pmra"] = "LVDB"
-            
+
         if pmdec is None:
             pmdec = float(row['pmdec']) * u.mas / u.yr
             e_pmdec = _safe_db_err(row['pmdec_em'], row['pmdec_ep'], u.mas/u.yr)
@@ -109,7 +125,7 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
 
         if pmra_pmdec_corr is None:
             pmra_pmdec_corr = _get_db_corr(row)
-            
+
         if rh is None:
             if not _is_missing_db_val(row['rhalf']):
                 rh = float(row['rhalf']) * u.arcmin
@@ -119,7 +135,7 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
                 rh = float(row['rhalf_physical']) * u.pc
                 e_rh = _safe_db_err(row['rhalf_physical_em'], row['rhalf_physical_ep'], u.pc)
                 sources["rh"] = "LVDB (Physical)"
-                
+
         if D is None:
             D = float(row['distance']) * u.kpc
             e_D = _safe_db_err(row['distance_em'], row['distance_ep'], u.kpc)
@@ -138,15 +154,15 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
     raw_result = (b_line * pmt) if b_is_length else (b_line * D * pmt)
     val = raw_result.to(u.km / u.s, equivalencies=u.dimensionless_angles())
     pa = (0.0 * u.deg) if pmt.value == 0 else (np.arctan2(pmra, pmdec).to(u.deg)) % (360.0 * u.deg)
-    
+
     el_pmra, eu_pmra, asym_pmra = _parse_err(e_pmra, pmra.unit)
     el_pmdec, eu_pmdec, asym_pmdec = _parse_err(e_pmdec, pmdec.unit)
     el_rh, eu_rh, asym_rh = _parse_err(e_rh, rh.unit)
     el_D, eu_D, asym_D = _parse_err(e_D, D.unit)
-    
+
     el_b = el_rh if scale_unit == 'rh' else 0.0 * b_line.unit
     eu_b = eu_rh if scale_unit == 'rh' else 0.0 * b_line.unit
-    
+
     if pmt.value != 0:
         var_el_pmt = np.maximum(
             (pmra * el_pmra)**2 + (pmdec * el_pmdec)**2 + 2.0 * rho_pm * pmra * pmdec * el_pmra * el_pmdec,
@@ -184,27 +200,27 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
     if verbose:
         print(f"\n=== Gradient Results for {system_name_label} ===")
         print(f"Gradient: {val.value:.3f} km/s. Position Angle: {pa.value:.1f} deg")
-        
+
     return ((val, (el_val, eu_val)), (pa, (el_pa, eu_pa))) if has_asym else ((val, eu_val), (pa, eu_pa))
 
 
-def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmdec=None, D=None, 
-                 e_pmra=None, e_pmdec=None, e_D=None, pmra_pmdec_corr=None, 
-                 return_cov=False, verbose=True):
+def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmdec=None, D=None,
+                 e_pmra=None, e_pmdec=None, e_D=None, pmra_pmdec_corr=None,
+                 lvdb_version=None, return_cov=False, verbose=True):
     """
     Calculates perspective rotation bias (delta_p) and error for specific stars.
     If return_cov=True, returns the full N x N star-to-star covariance matrix (in km^2/s^2)
     induced by the shared systemic parameters instead of the 1D diagonal uncertainties.
     """
-    
-    ## Database Lookup 
+
+    ## Database Lookup
     if system_name is not None and any(p is None for p in (RA0, DEC0, pmra, pmdec, D, pmra_pmdec_corr)):
-        lvdb = _get_lvdb()
+        lvdb = _get_lvdb(version=lvdb_version)
         idx = np.where(lvdb['key_lower'] == system_name.strip().lower())[0]
         if len(idx) == 0:
             raise ValueError(f"System '{system_name}' not found.")
         row = lvdb[idx[0]]
-        
+
         RA0 = (float(row['ra']) * u.deg) if RA0 is None else RA0
         DEC0 = (float(row['dec']) * u.deg) if DEC0 is None else DEC0
         pmra = (float(row['pmra']) * u.mas/u.yr) if pmra is None else pmra
@@ -225,15 +241,15 @@ def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmde
     pmdec = _ensure_quantity(pmdec, ['angular speed'], 'pmdec').to(u.mas/u.yr)
     D = _ensure_quantity(D, ['length'], 'D').to(u.kpc)
 
-    ## BIAS CALCULATION (Equations 8 & 9) 
+    ## BIAS CALCULATION (Equations 8 & 9)
     delta_alpha = RA - RA0
     delta_delta = DEC - DEC0
-    delta_alpha_star = delta_alpha * np.cos(DEC0.to(u.rad)) 
-    
+    delta_alpha_star = delta_alpha * np.cos(DEC0.to(u.rad))
+
     # Kinematic term has units of [angular velocity * angle]
     kinematic_term = (pmra * delta_alpha_star) + (pmdec * delta_delta)
     raw_delta_p = D * kinematic_term
-    
+
     # Convert exactly using astropy's dimensionless angles equivalency
     delta_p = raw_delta_p.to(u.km / u.s, equivalencies=u.dimensionless_angles())
 
@@ -243,7 +259,7 @@ def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmde
         el_p, eu_p, _ = _parse_err(e_pmra, pmra.unit)
         el_d, eu_d, _ = _parse_err(e_pmdec, pmdec.unit)
         el_D, eu_D, _ = _parse_err(e_D, D.unit)
-        
+
         sigma_pmra = 0.5 * (el_p + eu_p)
         sigma_pmdec = 0.5 * (el_d + eu_d)
         sigma_D = 0.5 * (el_D + eu_D)
@@ -284,23 +300,24 @@ def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmde
 
 
 def pcorr(RA, DEC, v_los, e_v_los=None, RA0=None, DEC0=None, system_name=None,
-          pmra=None, pmdec=None, D=None, e_pmra=None, e_pmdec=None, e_D=None, 
-          pmra_pmdec_corr=None, return_cov=False, verbose=True):
+          pmra=None, pmdec=None, D=None, e_pmra=None, e_pmdec=None, e_D=None,
+          pmra_pmdec_corr=None, lvdb_version=None, return_cov=False, verbose=True):
     """
     Corrects radial velocities for perspective rotation.
     If return_cov=True, returns (v_pc, cov_v_pc) where cov_v_pc is the full N x N
     velocity covariance matrix in km^2/s^2.
     """
-    
+
     v_los = _ensure_quantity(v_los, ['speed'], 'v_los').to(u.km / u.s)
-    
+
     # Calculate the raw bias array (and 1D error or N x N covariance matrix)
     delta_p, err_or_cov_dp = pcorr_values(
-        RA, DEC, RA0, DEC0, system_name, pmra, pmdec, 
-        D, e_pmra, e_pmdec, e_D, 
-        pmra_pmdec_corr=pmra_pmdec_corr, return_cov=return_cov, verbose=False
+        RA, DEC, RA0, DEC0, system_name, pmra, pmdec,
+        D, e_pmra, e_pmdec, e_D,
+        pmra_pmdec_corr=pmra_pmdec_corr, lvdb_version=lvdb_version,
+        return_cov=return_cov, verbose=False
     )
-    
+
     # Equation 7: Correcting the LOS velocity
     v_pc = v_los - delta_p
 
@@ -322,5 +339,5 @@ def pcorr(RA, DEC, v_los, e_v_los=None, RA0=None, DEC0=None, system_name=None,
     if verbose:
         print(f"\n=== Perspective Correction Applied for {system_name or 'Custom'} ===")
         print(f"Corrected {len(np.atleast_1d(v_pc))} velocities.")
-        
+
     return v_pc, err_out
