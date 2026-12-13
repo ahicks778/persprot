@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "perspot: Perspective Rotation Kinematics"
+version: 1.0.0
+date-released: 2026-12-13
+license: MIT
+authors:
+  - family-names: "Hicks"
+    given-names: "Andrew"
+    orcid: "https://orcid.org/0009-0004-5525-9500"
