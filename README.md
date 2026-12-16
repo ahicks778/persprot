@@ -2,13 +2,17 @@
 
 **`persprot`** is a lightweight Python package designed to calculate and apply perspective rotation corrections for Milky Way satellite galaxies and globular clusters. 
 
-![Raw versus perspective-corrected line-of-sight velocities for Fornax](https://raw.githubusercontent.com/ahicks778/persprot/main/docs/images/fornax_pcorr.png)
-
-*Perspective-rotation correction for Fornax (from the example notebook): raw velocities (left) and corrected velocities (right).*
-
 Perspective rotation is an apparent radial velocity gradient across a stellar system that arises purely from the object's systemic proper motion and finite angular extent on the sky. This package provides tools to assess the magnitude of this effect and correct measured line-of-sight velocities ($v_{\mathrm{los}}$) for individual stars, directly implementing the framework presented in **Hicks & Geha (2026)**.
 
 The package seamlessly integrates with the [Local Volume Database (LVDB)](https://github.com/apace7/local_volume_database) to automatically fetch systemic proper motions (including proper motion covariances), distances, and centers. By default, `persprot` queries the latest tagged LVDB release dynamically, or you can pin a specific release tag (e.g., `lvdb_version='v1.1.1'`) for reproducibility. All calculations utilize `astropy` native unit equivalencies to ensure strict numerical precision.
+
+![Figure 1 from Hicks & Geha (2026): geometry of the perspective-rotation effect](https://raw.githubusercontent.com/ahicks778/persprot/main/persprot/images/figure1.png)
+
+*Figure 1 from Hicks & Geha (2026). The apparent line-of-sight velocity gradient arises because a system's bulk tangential motion projects differently onto the line of sight across its angular extent.*
+
+![Fornax: raw vs. perspective-corrected line-of-sight velocities](https://raw.githubusercontent.com/ahicks778/persprot/main/persprot/images/Fornax.png)
+
+*Fornax dSph: measured line-of-sight velocities (left) and the same velocities after removing the perspective-rotation term with `persprot` (right). Reproduced from the example notebook.*
 
 ---
 
@@ -27,6 +31,39 @@ pip install "git+https://github.com/ahicks778/persprot.git"
 ```
 
 > **Note for macOS / zsh users:** Always wrap the git URL in double quotes as shown above to avoid shell syntax errors (`zsh: unknown file attribute`).
+
+---
+
+## Quick start
+
+```python
+import astropy.units as u
+from persprot import pcorr
+
+ra  = [39.95, 40.10, 39.85] * u.deg          # star positions
+dec = [-34.40, -34.52, -34.35] * u.deg
+v   = [55.1, 52.3, 57.8] * u.km / u.s        # measured v_los
+v_pc, e_v_pc = pcorr(ra, dec, v, system_name="fornax_1")
+```
+
+A full worked example, including the Fornax figure above, is in [`examples/persprot_example.ipynb`](https://github.com/ahicks778/persprot/blob/main/examples/persprot_example.ipynb).
+
+## Assumptions
+
+`persprot` uses the small-angle (flat-sky) expansion of the perspective term, $\Delta p \approx D\,(\mu_{\alpha*}\,\Delta\alpha\cos\delta_0 + \mu_\delta\,\Delta\delta)$, which is accurate to well below typical velocity uncertainties for angular offsets of a few degrees from the system centre. Right-ascension offsets are wrapped to $[-180^\circ, 180^\circ)$, so systems straddling $\alpha = 0^\circ$ are handled correctly.
+
+## Citation
+
+If you use `persprot`, please cite Hicks & Geha (2026) [paper link to be added on publication]:
+
+```bibtex
+@article{hicks2026persprot,
+  author  = {Hicks, Andrew and Geha, Marla},
+  title   = {Perspective rotation in Milky Way satellites and globular clusters},
+  journal = {in prep.},
+  year    = {2026}
+}
+```
 
 ---
 
