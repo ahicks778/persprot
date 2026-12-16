@@ -6,11 +6,11 @@ Perspective rotation is an apparent radial velocity gradient across a stellar sy
 
 The package seamlessly integrates with the [Local Volume Database (LVDB)](https://github.com/apace7/local_volume_database) to automatically fetch systemic proper motions (including proper motion covariances), distances, and centers. By default, `persprot` queries the latest tagged LVDB release dynamically, or you can pin a specific release tag (e.g., `lvdb_version='v1.1.1'`) for reproducibility. All calculations utilize `astropy` native unit equivalencies to ensure strict numerical precision.
 
-![Figure 1 from Hicks & Geha (2026): geometry of the perspective-rotation effect](https://raw.githubusercontent.com/ahicks778/persprot/main/persprot/images/figure1.png)
+![Figure 1 from Hicks & Geha (2026): geometry of the perspective-rotation effect](https://github.com/ahicks778/persprot/blob/main/images/figure1.png)
 
 *Figure 1 from Hicks & Geha (2026). The apparent line-of-sight velocity gradient arises because a system's bulk tangential motion projects differently onto the line of sight across its angular extent.*
 
-![Fornax: raw vs. perspective-corrected line-of-sight velocities](https://raw.githubusercontent.com/ahicks778/persprot/main/persprot/images/Fornax.png)
+![Fornax: raw vs. perspective-corrected line-of-sight velocities](https://github.com/ahicks778/persprot/blob/main/images/Fornax.png)
 
 *Fornax dSph: measured line-of-sight velocities (left) and the same velocities after removing the perspective-rotation term with `persprot` (right). Reproduced from the example notebook.*
 
