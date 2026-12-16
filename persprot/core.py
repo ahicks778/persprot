@@ -2,6 +2,7 @@ import numpy as np
 import astropy.units as u
 import astropy.table as table
 from astropy.utils.data import download_file
+from astropy.coordinates import Angle
 
 _LVDB_CACHE = {}
 
@@ -41,6 +42,16 @@ def _is_missing_db_val(val):
         return bool(np.isnan(float(val)))
     except (TypeError, ValueError):
         return True
+
+
+def _db_quantity(row, col, unit, system_name, param):
+    """Reads a required column from an LVDB row, raising a clear error if it is missing."""
+    if col not in row.colnames or _is_missing_db_val(row[col]):
+        raise ValueError(
+            f"The Local Volume Database has no '{col}' value for '{system_name}'. "
+            f"Pass '{param}' explicitly as an astropy Quantity (e.g. {param}=... * u.{unit})."
+        )
+    return float(row[col]) * unit
 
 
 def _parse_err(err, default_unit):
@@ -114,12 +125,12 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
         row = lvdb[match_idx[0]]
 
         if pmra is None:
-            pmra = float(row['pmra']) * u.mas / u.yr
+            pmra = _db_quantity(row, 'pmra', u.mas / u.yr, system_name, 'pmra')
             e_pmra = _safe_db_err(row['pmra_em'], row['pmra_ep'], u.mas/u.yr)
             sources["pmra"] = "LVDB"
 
         if pmdec is None:
-            pmdec = float(row['pmdec']) * u.mas / u.yr
+            pmdec = _db_quantity(row, 'pmdec', u.mas / u.yr, system_name, 'pmdec')
             e_pmdec = _safe_db_err(row['pmdec_em'], row['pmdec_ep'], u.mas/u.yr)
             sources["pmdec"] = "LVDB"
 
@@ -135,9 +146,14 @@ def pgrad(system_name=None, pmra=None, pmdec=None, rh=None, D=None,
                 rh = float(row['rhalf_physical']) * u.pc
                 e_rh = _safe_db_err(row['rhalf_physical_em'], row['rhalf_physical_ep'], u.pc)
                 sources["rh"] = "LVDB (Physical)"
+            else:
+                raise ValueError(
+                    f"The Local Volume Database has no 'rhalf' or 'rhalf_physical' value for '{system_name}'. "
+                    "Pass 'rh' explicitly as an astropy Quantity (e.g. rh=... * u.arcmin)."
+                )
 
         if D is None:
-            D = float(row['distance']) * u.kpc
+            D = _db_quantity(row, 'distance', u.kpc, system_name, 'D')
             e_D = _safe_db_err(row['distance_em'], row['distance_ep'], u.kpc)
             sources["D"] = "LVDB"
 
@@ -221,14 +237,25 @@ def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmde
             raise ValueError(f"System '{system_name}' not found.")
         row = lvdb[idx[0]]
 
-        RA0 = (float(row['ra']) * u.deg) if RA0 is None else RA0
-        DEC0 = (float(row['dec']) * u.deg) if DEC0 is None else DEC0
-        pmra = (float(row['pmra']) * u.mas/u.yr) if pmra is None else pmra
-        pmdec = (float(row['pmdec']) * u.mas/u.yr) if pmdec is None else pmdec
-        D = (float(row['distance']) * u.kpc) if D is None else D
-        e_pmra = _safe_db_err(row['pmra_em'], row['pmra_ep'], u.mas/u.yr) if e_pmra is None else e_pmra
-        e_pmdec = _safe_db_err(row['pmdec_em'], row['pmdec_ep'], u.mas/u.yr) if e_pmdec is None else e_pmdec
-        e_D = _safe_db_err(row['distance_em'], row['distance_ep'], u.kpc) if e_D is None else e_D
+        if RA0 is None:
+            RA0 = _db_quantity(row, 'ra', u.deg, system_name, 'RA0')
+        if DEC0 is None:
+            DEC0 = _db_quantity(row, 'dec', u.deg, system_name, 'DEC0')
+
+        # Database uncertainties are only attached to values that also came from the database,
+        # so a user-supplied pmra/pmdec/D without an error is treated as exact (matches pgrad).
+        if pmra is None:
+            pmra = _db_quantity(row, 'pmra', u.mas / u.yr, system_name, 'pmra')
+            if e_pmra is None:
+                e_pmra = _safe_db_err(row['pmra_em'], row['pmra_ep'], u.mas / u.yr)
+        if pmdec is None:
+            pmdec = _db_quantity(row, 'pmdec', u.mas / u.yr, system_name, 'pmdec')
+            if e_pmdec is None:
+                e_pmdec = _safe_db_err(row['pmdec_em'], row['pmdec_ep'], u.mas / u.yr)
+        if D is None:
+            D = _db_quantity(row, 'distance', u.kpc, system_name, 'D')
+            if e_D is None:
+                e_D = _safe_db_err(row['distance_em'], row['distance_ep'], u.kpc)
         if pmra_pmdec_corr is None:
             pmra_pmdec_corr = _get_db_corr(row)
 
@@ -242,7 +269,8 @@ def pcorr_values(RA, DEC, RA0=None, DEC0=None, system_name=None, pmra=None, pmde
     D = _ensure_quantity(D, ['length'], 'D').to(u.kpc)
 
     ## BIAS CALCULATION (Equations 8 & 9)
-    delta_alpha = RA - RA0
+    # Wrap the RA offset into [-180, 180) deg so systems near RA = 0 are handled correctly
+    delta_alpha = u.Quantity(Angle(RA - RA0).wrap_at(180 * u.deg)).to(u.deg)
     delta_delta = DEC - DEC0
     delta_alpha_star = delta_alpha * np.cos(DEC0.to(u.rad))
 

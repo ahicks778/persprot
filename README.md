@@ -2,6 +2,10 @@
 
 **`persprot`** is a lightweight Python package designed to calculate and apply perspective rotation corrections for Milky Way satellite galaxies and globular clusters. 
 
+![Raw versus perspective-corrected line-of-sight velocities for Fornax](https://raw.githubusercontent.com/ahicks778/persprot/main/docs/images/fornax_pcorr.png)
+
+*Perspective-rotation correction for Fornax (from the example notebook): raw velocities (left) and corrected velocities (right).*
+
 Perspective rotation is an apparent radial velocity gradient across a stellar system that arises purely from the object's systemic proper motion and finite angular extent on the sky. This package provides tools to assess the magnitude of this effect and correct measured line-of-sight velocities ($v_{\mathrm{los}}$) for individual stars, directly implementing the framework presented in **Hicks & Geha (2026)**.
 
 The package seamlessly integrates with the [Local Volume Database (LVDB)](https://github.com/apace7/local_volume_database) to automatically fetch systemic proper motions (including proper motion covariances), distances, and centers. By default, `persprot` queries the latest tagged LVDB release dynamically, or you can pin a specific release tag (e.g., `lvdb_version='v1.1.1'`) for reproducibility. All calculations utilize `astropy` native unit equivalencies to ensure strict numerical precision.
@@ -19,7 +23,7 @@ pip install persprot
 To install the most up-to-date development version directly from GitHub:
 
 ```bash
-pip install "git+[https://github.com/ahicks778/persprot.git](https://github.com/ahicks778/persprot.git)"
+pip install "git+https://github.com/ahicks778/persprot.git"
 ```
 
 > **Note for macOS / zsh users:** Always wrap the git URL in double quotes as shown above to avoid shell syntax errors (`zsh: unknown file attribute`).
